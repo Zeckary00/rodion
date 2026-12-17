@@ -21,8 +21,10 @@ embeddings, and a first legal question was answered with valid citations. See
 **What has never happened:**
 
 - an evaluation run with the real model: the free tier's daily quota is too small for it;
-- a deployment, or even a `railway config plan`;
-- a run of the GitHub Actions workflow: the folder is not a Git repository yet, by the owner's choice;
+- a `railway config plan`: the owner deployed by hand on 2026-12-16 (see
+  [State of production](#state-of-production));
+- a look at the GitHub Actions workflow: the repository exists since 2026-12-16, but nobody has
+  checked whether the workflow ran or passed;
 - a human review of the VAT rates, the evaluation questions or the parsed text.
 
 **The most likely next task** is switching on the real model and fixing what real answers reveal. See
@@ -63,10 +65,10 @@ Windows 11, Docker Desktop, uv, GNU make, Node 26. Run everything from the root.
 | `make up` | Builds and starts everything: <http://localhost:8080>, invitation code `dev-invite` | healthy |
 | `make ingest` | Loads `corpus/CGI-2026-FR.pdf` | 372 articles, 856 chunks |
 | The ingest command, for law 9-88 (see `docs/DECISIONS.md` for its type and year) | Loads the second document | 26 articles, 28 chunks |
-| `make test` | Backend and frontend tests, offline | 259 passed and 18 skipped; 16 passed |
+| `make test` | Backend and frontend tests, offline | 259 passed and 18 skipped; 19 passed (the backend figure is from 2026-12-16) |
 | same, on real PostgreSQL and Qdrant | See the variables below | 260 passed, 5 skipped (the live tests) at the last run, before twelve tests were added |
 | `make lint` | ruff, pyright, tsc, eslint, prettier | clean |
-| `make e2e` | Playwright against the running app | 7 passed |
+| `make e2e` | Playwright against the running app | 9 passed |
 | `make eval SUITE=…` | `retrieval`, `answers`, `tools`, `security` | drafts only |
 | `make live` | Real Gemini API, key read from `.env` | 5 passed (uses about 8 text requests) |
 
@@ -149,18 +151,37 @@ The frontend was reviewed screen by screen on 16 December 2026. The rules that k
   it. The conversation list is a drawer below 768 px (`md`); Escape closes both.
 - Anything that can be wider than the column (tables, code, invoice lines) scrolls inside its own
   box; long words wrap (`overflow-wrap: anywhere`).
+- **Chat page** (owner's requests, 2026-12-17):
+  - The conversation list is white, like the page. On a wide screen it can be put away (button
+    in its header, and one in the page header to bring it back) and its edge can be dragged
+    between 220 and 520 px, or moved with the arrow keys; double-click gives the default back.
+    Both choices are kept in the browser (`hooks/useStored.ts`, keys `fiscal.sidebar.*`). The
+    width goes through a CSS variable set on the element, never a `style` attribute (the content
+    security policy), and the fixed drawer width only applies below `md`.
+  - On an empty conversation the composer is in the middle of the page, under the greeting and
+    above the suggestions; once a message is sent it is at the bottom. It is **one** `Composer`
+    element in both layouts (the second child of `main` in `ChatPage.tsx`): if it were mounted
+    twice, a picked suggestion would be typed again after sending. `e2e/app.spec.ts` checks it.
+  - Colours with a meaning on icons: sign-out and delete are red, "useful" is green and "to
+    correct" red once chosen, the copy button turns green when the text is copied.
 - The server only stores that an answer failed. `useChat` keeps the reason by message id until the
   page is reloaded, and the last failed answer offers "Reposer la question".
 - The server stores the question and an empty "stopped" answer as soon as a turn starts. While a
   turn runs, `storedBefore` (`hooks/turn.ts`) leaves them out of the stored messages, or a refresh
   in the middle of an answer (the window is shown again) would show the question twice.
 - **Logo and colours.** The logo is `frontend/public/fisclogo6.svg` (four greys, `#0d0d0d` to
-  `#767373`), shown with no background (`components/Logo.tsx`) except on the dark sign-in panel,
-  where a light tile keeps it visible. The tab icon `public/favicon.svg` copies its shapes, and
-  draws them in light greys on a dark browser theme: update it if the logo changes. Since
+  `#767373`), shown with no background (`components/Logo.tsx`). On a dark ground use
+  `<Logo tone="light">`, which shows `fisclogo6-light.svg`: the same drawing in the pale greys of
+  the dark-mode favicon. The tab icon `public/favicon.svg` copies its shapes, and draws them in
+  light greys on a dark browser theme: update both copies if the logo changes. Since
   16 December 2026 the interface is in greys only, at the owner's request ("get rid of the yellow
   colors and all"); the green, amber and red that mark success, warnings and errors were kept.
   Links are underlined because their colour no longer differs from the text (`index.css`).
+- **Sign-in screen** (owner's request, 2026-12-17): a white card in the middle of the dark ground,
+  the logo and name above it, and behind it a pattern made of the logo's bar
+  (`public/auth-pattern.svg`, tilted and masked in `index.css`, classes `auth-ground` and
+  `auth-pattern`). The pattern is in the style sheet because the content security policy forbids
+  inline styles. The three selling points of the former side panel were removed with it.
 - `e2e/app.spec.ts` has a test for the scroll rule ("only the conversation scrolls, never the
   page"); it was checked to fail when the bug is put back.
 
@@ -210,9 +231,9 @@ It has not been requested. Ask before starting.
 
 ### 4. Deploy
 
-`docs/RUNBOOK.md`. Read the first `railway config plan` closely: the root directories, the references
-between services and the bucket variables are checked against the types of the package, not against
-Railway itself.
+Done by hand on 2026-12-16: see [State of production](#state-of-production) and the first sections
+of `docs/RUNBOOK.md`. `.railway/railway.ts` has still never been applied; if it ever is, read the
+first `railway config plan` closely, since it would now meet a project that already exists.
 
 ## Free-tier limits
 
@@ -328,8 +349,8 @@ tuned on those same questions.
   the file itself is deleted.
 - A search waits at most 30 seconds (the tool's limit), but a rate-limited embedding request may
   be asked to wait up to 65: the model is then told that the search is unavailable.
-- Whether Railway really overwrites `X-Real-IP` has not been tested: nothing is deployed. The
-  runbook has the check (step 6).
+- Whether Railway really overwrites `X-Real-IP` has not been tested, although the app is now
+  deployed. The runbook has the check (step 6); run it before inviting anyone.
 - The obligations under law 09-08 have not been assessed.
 - **`get_article` only knows the tax code.** "Article 22" always means the CGI's. The articles of
   another loaded text (law 9-88) are reached by `search_fiscal_law` only, and a user who asks for
@@ -338,6 +359,25 @@ tuned on those same questions.
 - Citations of law 9-88 read "édition 2026" (`docs/DECISIONS.md`).
 - Headings of parts and chapters are only read when bold. A document with plain headings would
   parse into articles (since 2026-12-16) but without its hierarchy.
+
+## State of production
+
+Deployed by the owner on 2026-12-16, by hand in the Railway dashboard, from the GitHub repository
+`rodion` (branch `main`). Claude gave the settings and did not touch Railway, except for two
+read-only calls to `/ready` and `/health`.
+
+- Pieces: `Postgres`, `qdrant` (private, with a volume), the bucket `files`, the backend (service
+  named `rodion`, not `api`) and `web`. Addresses are Railway's generated ones; no custom domain yet.
+- `/ready` answered `ready` (PostgreSQL and Qdrant up). The owner reported the site working and both
+  documents loaded: the CGI's report read 372 articles, 856 chunks, title with its accents; law
+  9-88 was loaded with the same command (its report was not shown to Claude).
+- It runs on the **free-tier** Gemini key with `gemini-3.5-flash-lite`: about twenty questions a day
+  for all users together, and Google may use what is sent. `vat.yaml` is unverified, so
+  calculations are refused there (`ENV=production`).
+- Not done there: the check of runbook step 6, the smoke test, backups of the two volumes, an
+  administrator account made with `create_user`, a custom domain.
+- A first deployment of the backend failed its healthcheck; the owner fixed it without saying what
+  the cause was.
 
 ## State of the machine
 

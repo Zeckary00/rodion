@@ -274,7 +274,13 @@ function CopyButton({ text }: { text: string }) {
   }
   const label = copied ? t.chat.copied : t.chat.copy
   return (
-    <button type="button" className="icon-btn" onClick={copy} aria-label={label} title={label}>
+    <button
+      type="button"
+      className={`icon-btn ${copied ? 'text-ok hover:text-ok' : ''}`}
+      onClick={copy}
+      aria-label={label}
+      title={label}
+    >
       <Icon name={copied ? 'check' : 'copy'} size={17} />
     </button>
   )

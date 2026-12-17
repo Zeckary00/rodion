@@ -1,19 +1,91 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent,
+} from 'react'
 import { Link, NavLink, useMatch, useNavigate } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
 import { useAuth } from '../hooks/useAuth'
+import { useStored } from '../hooks/useStored'
 import { t } from '../i18n/fr'
 import type { Conversation } from '../types/api'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
 
-export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** The list's width on a wide screen, in pixels. `index.css` holds the same bounds. */
+const WIDTH = { min: 220, initial: 288, max: 520, step: 16 }
+const isWidth = (value: unknown): value is number =>
+  typeof value === 'number' && value >= WIDTH.min && value <= WIDTH.max
+export const clampWidth = (value: number) =>
+  Math.round(Math.min(Math.max(value, WIDTH.min), WIDTH.max))
+
+interface Props {
+  /** On a narrow screen the list is a drawer: is it shown? */
+  open: boolean
+  onClose: () => void
+  /** On a wide screen the list sits beside the conversation: is it put away? */
+  collapsed: boolean
+  onCollapse: () => void
+}
+
+export function Sidebar({ open, onClose, collapsed, onCollapse }: Props) {
   const { user, logout } = useAuth()
   const { data, error } = useQuery({ queryKey: ['conversations'], queryFn: api.conversations })
   const [deleting, setDeleting] = useState<Conversation | null>(null)
+  const [width, setWidth] = useStored('fiscal.sidebar.width', WIDTH.initial, isWidth)
+  const nav = useRef<HTMLElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  /** The width under the pointer while the edge is dragged; kept only when the drag ends. */
+  const dragged = useRef<number | null>(null)
+
+  // Written to the element itself (the content security policy forbids style attributes), and
+  // directly while dragging, so that the list of conversations is not rendered at every move.
+  const show = (value: number) => nav.current?.style.setProperty('--sidebar-width', `${value}px`)
+  useLayoutEffect(() => {
+    nav.current?.style.setProperty('--sidebar-width', `${width}px`)
+  }, [width])
+
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault() // no text selection while dragging
+    event.currentTarget.setPointerCapture(event.pointerId)
+    event.currentTarget.focus()
+  }
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!nav.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    const box = nav.current.getBoundingClientRect()
+    const rtl = getComputedStyle(nav.current).direction === 'rtl'
+    dragged.current = clampWidth(rtl ? box.right - event.clientX : event.clientX - box.left)
+    show(dragged.current)
+  }
+  const endDrag = () => {
+    if (dragged.current !== null) setWidth(dragged.current)
+    dragged.current = null
+  }
+  const onHandleKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
+    const wider = rtl ? 'ArrowLeft' : 'ArrowRight'
+    const narrower = rtl ? 'ArrowRight' : 'ArrowLeft'
+    const next =
+      event.key === wider
+        ? width + WIDTH.step
+        : event.key === narrower
+          ? width - WIDTH.step
+          : event.key === 'Home'
+            ? WIDTH.min
+            : event.key === 'End'
+              ? WIDTH.max
+              : null
+    if (next === null) return
+    event.preventDefault()
+    setWidth(clampWidth(next))
+  }
 
   // On narrow screens the list is a drawer: it takes the focus, and Escape closes it.
   useEffect(() => {
@@ -34,14 +106,15 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
     <>
       {open && <div className="fixed inset-0 z-10 bg-ink/30 md:hidden" onClick={onClose} />}
       <nav
+        ref={nav}
         aria-label={t.sidebar.title}
         data-open={open}
-        className={`slide fixed inset-y-0 start-0 z-20 flex w-72 max-w-[85vw] shrink-0 flex-col border-e border-rule bg-shelf md:visible md:static md:max-w-none md:translate-x-0 md:transition-none ${open ? 'translate-x-0 shadow-xl md:shadow-none' : 'invisible -translate-x-full rtl:translate-x-full'}`}
+        className={`sidebar slide fixed inset-y-0 start-0 z-20 flex shrink-0 max-md:w-72 max-md:max-w-[85vw] flex-col border-e border-rule bg-page md:visible md:relative md:translate-x-0 md:transition-none ${open ? 'translate-x-0 shadow-xl md:shadow-none' : 'invisible -translate-x-full rtl:translate-x-full'} ${collapsed ? 'md:hidden' : ''}`}
       >
         <div className="flex items-center justify-between px-4 pt-4 pb-2">
-          <span className="flex items-center gap-2.5 font-semibold">
+          <span className="flex min-w-0 items-center gap-2.5 font-semibold">
             <Logo />
-            {t.app.name}
+            <span className="truncate">{t.app.name}</span>
           </span>
           <button
             ref={closeButton}
@@ -52,11 +125,21 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           >
             <Icon name="close" />
           </button>
+          <button
+            type="button"
+            data-sidebar-toggle
+            className="icon-btn hidden md:inline-flex"
+            aria-label={t.sidebar.close}
+            title={t.sidebar.close}
+            onClick={onCollapse}
+          >
+            <Icon name="panel" />
+          </button>
         </div>
         <Link
           to="/"
           onClick={onClose}
-          className="mx-3 my-2 flex items-center gap-2 rounded-md border border-rule bg-page px-3 py-2 text-sm font-medium hover:border-brand"
+          className="mx-3 my-2 flex items-center justify-center gap-2 rounded-xl bg-brand px-3 py-2.5 text-sm font-medium text-white hover:bg-brand-deep"
         >
           <Icon name="plus" />
           {t.sidebar.create}
@@ -79,7 +162,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           </span>
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn text-fail hover:bg-fail-wash hover:text-fail"
             onClick={logout}
             aria-label={t.auth.signOut}
             title={t.auth.signOut}
@@ -87,6 +170,23 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             <Icon name="exit" />
           </button>
         </div>
+        {/* The edge, to drag (or to move with the arrow keys) on a wide screen. */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t.sidebar.resize}
+          aria-valuemin={WIDTH.min}
+          aria-valuemax={WIDTH.max}
+          aria-valuenow={width}
+          tabIndex={0}
+          className="absolute inset-y-0 -end-1 hidden w-2 cursor-col-resize touch-none hover:bg-brand/15 active:bg-brand/25 md:block"
+          onPointerDown={startDrag}
+          onPointerMove={drag}
+          onPointerUp={endDrag}
+          onLostPointerCapture={endDrag}
+          onDoubleClick={() => setWidth(WIDTH.initial)}
+          onKeyDown={onHandleKey}
+        />
       </nav>
       {deleting && <DeleteDialog conversation={deleting} onClose={() => setDeleting(null)} />}
     </>
@@ -138,7 +238,7 @@ function Item({ conversation, onOpen, onDelete }: ItemProps) {
     )
   }
   return (
-    <li className="group flex items-center rounded-md hover:bg-page has-[a[aria-current=page]]:bg-brand-wash">
+    <li className="group flex items-center rounded-md hover:bg-shelf has-[a[aria-current=page]]:bg-brand-wash">
       <NavLink
         to={`/c/${conversation.id}`}
         onClick={onOpen}
@@ -160,7 +260,7 @@ function Item({ conversation, onOpen, onDelete }: ItemProps) {
         </button>
         <button
           type="button"
-          className="icon-btn size-7"
+          className="icon-btn size-7 hover:bg-fail-wash hover:text-fail"
           aria-label={`${t.sidebar.remove} : ${name}`}
           onClick={onDelete}
         >

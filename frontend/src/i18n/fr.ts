@@ -21,11 +21,6 @@ export const t = {
     toSignIn: 'Déjà un compte ? Se connecter',
     signOut: 'Se déconnecter',
     expired: 'Votre session a expiré. Reconnectez-vous.',
-    points: [
-      'Chaque règle citée renvoie à l’article et à la page du Code.',
-      'Les calculs de TVA sont faits par un calculateur, pas par le modèle.',
-      'Les factures sont lues, puis contrôlées avant tout rapport.',
-    ],
   },
   sidebar: {
     title: 'Conversations',
@@ -37,6 +32,7 @@ export const t = {
     renameLabel: 'Nouveau titre',
     open: 'Afficher les conversations',
     close: 'Fermer les conversations',
+    resize: 'Largeur de la liste des conversations',
     confirmTitle: 'Supprimer cette conversation ?',
     confirmText: 'Les messages seront effacés définitivement.',
     cancel: 'Annuler',

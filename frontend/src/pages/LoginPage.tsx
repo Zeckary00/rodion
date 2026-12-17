@@ -29,37 +29,22 @@ export function LoginPage() {
   const action = creating ? t.auth.signUp : t.auth.signIn
 
   return (
-    <div className="scroll-area h-full">
-      <div className="grid min-h-full lg:grid-cols-[1fr_1.1fr]">
-        <section className="hidden flex-col justify-between bg-night p-12 text-white lg:flex">
-          <p className="flex items-center gap-3 text-lg font-semibold">
-            {/* The logo is dark, like this panel: a light tile keeps it visible. */}
-            <span className="flex size-9 items-center justify-center rounded-lg bg-page">
-              <Logo />
-            </span>
+    // The ground and its pattern stay still; only the column above them scrolls.
+    <div className="auth-ground relative h-full">
+      <div className="auth-pattern absolute inset-0" aria-hidden="true" />
+      <div className="scroll-area h-full">
+        <main className="mx-auto flex min-h-full w-full max-w-sm flex-col items-center justify-center px-4 py-10">
+          <p className="flex flex-col items-center gap-3 text-2xl font-semibold text-white">
+            <Logo tone="light" className="h-12 w-auto" />
             {t.app.name}
           </p>
-          <div>
-            <p className="max-w-md font-serif text-4xl leading-tight font-semibold">
-              {t.app.tagline}
-            </p>
-            <ul className="mt-8 max-w-md space-y-3 leading-7 text-white/85">
-              {t.auth.points.map((point) => (
-                <li key={point} className="border-s-2 border-white/30 ps-4">
-                  {point}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="max-w-md text-sm text-white/75">{t.app.disclaimer}</p>
-        </section>
-        <main className="flex flex-col items-center justify-center px-6 py-10">
-          <form key={String(creating)} onSubmit={submit} className="w-full max-w-sm space-y-4">
-            <p className="flex items-center gap-2.5 font-semibold lg:hidden">
-              <Logo />
-              {t.app.name}
-            </p>
-            <h1 className="text-2xl font-semibold">{action}</h1>
+          <p className="mt-1.5 text-center text-sm text-white/70">{t.app.tagline}</p>
+          <form
+            key={String(creating)}
+            onSubmit={submit}
+            className="mt-7 w-full space-y-4 rounded-2xl bg-page p-6 shadow-2xl shadow-black/60 ring-1 ring-white/10 sm:p-8"
+          >
+            <h1 className="text-xl font-semibold">{action}</h1>
             {expired && !error && <p className="text-sm text-warn">{t.auth.expired}</p>}
             <Field
               label={t.auth.email}
@@ -107,6 +92,7 @@ export function LoginPage() {
             </button>
             <ApiStatus />
           </form>
+          <p className="mt-6 text-center text-xs leading-5 text-white/60">{t.app.disclaimer}</p>
         </main>
       </div>
     </div>

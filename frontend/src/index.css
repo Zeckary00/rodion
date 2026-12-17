@@ -26,7 +26,7 @@
   --color-brand-deep: #0d0d0d;
   /* The selected conversation, the chosen rating and citation markers. */
   --color-brand-wash: #e8e8e8;
-  /* The dark ground of the sign-in panel. */
+  /* The dark ground of the sign-in screen. */
   --color-night: #141414;
   /* "All is well", "check this", "this failed". */
   --color-ok: #2f7d4f;
@@ -74,6 +74,44 @@
      stretch the document itself. */
   .scroll-area {
     @apply relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain;
+  }
+
+  /* The sign-in screen. Its ground is lit behind the card. Its pattern is the logo's bar, repeated
+     (public/auth-pattern.svg) and tilted like the logo's two strokes; it is cleared behind the
+     logo and the card, where there is text to read, and fades towards the edges. All of this
+     lives here because the page's content security policy forbids inline styles. */
+  .auth-ground {
+    @apply overflow-hidden;
+    background: radial-gradient(ellipse 70% 60% at 50% 42%, #262626 0%, var(--color-night) 72%);
+  }
+  .auth-pattern {
+    --clear: 200px 330px;
+    @apply overflow-hidden;
+    mask-image:
+      radial-gradient(ellipse var(--clear) at 50% 46%, transparent 58%, #000 100%),
+      radial-gradient(ellipse 85% 80% at 50% 46%, #000 35%, transparent 100%);
+    mask-composite: intersect;
+  }
+  @media (width >= 40rem) {
+    .auth-pattern {
+      --clear: 300px 480px;
+    }
+  }
+  .auth-pattern::before {
+    content: '';
+    position: absolute;
+    inset: -50%;
+    background: url('/auth-pattern.svg') center / 520px auto;
+    rotate: -14deg;
+  }
+
+  /* The list of conversations beside the chat. Its width is the user's (components/Sidebar.tsx
+     writes --sidebar-width); these bounds hold even if the window becomes narrower. */
+  @media (width >= 48rem) {
+    .sidebar {
+      width: clamp(220px, var(--sidebar-width, 18rem), min(520px, 50vw));
+      max-width: none;
+    }
   }
 
   .btn {

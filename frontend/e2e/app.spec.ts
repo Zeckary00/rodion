@@ -164,7 +164,7 @@ test('only the conversation scrolls, never the page', async ({ page }) => {
     // Long whatever the answers are: the loaded texts differ between machines.
     await ask(page, Array.from({ length: 30 }, (_, i) => `Ligne de test ${i + 1}`).join('\n'))
     await ask(page, QUESTION)
-    const thread = page.locator('main[data-scroller]')
+    const thread = page.locator('[data-scroller]')
     const gap = () => thread.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)
 
     // The conversation is longer than the window, and the view is at its end.
@@ -199,4 +199,59 @@ test('the conversation list closes with Escape on a narrow screen', async ({ pag
   await page.keyboard.press('Escape')
   await expect(close).toBeHidden()
   await expect(open).toBeFocused()
+})
+
+test('the composer starts in the middle, above the suggestions, then goes under the conversation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await register(page)
+  const composer = page.getByLabel('Votre message')
+  const suggestion = page.getByRole('button', { name: /^Que dit l’article/ })
+  const top = async (locator: typeof composer) => (await locator.boundingBox())!.y
+  expect(await top(composer)).toBeLessThan(450)
+  expect(await top(suggestion)).toBeGreaterThan(await top(composer))
+
+  await suggestion.click()
+  await expect(composer).toHaveValue(/^Que dit l’article/)
+  await page.getByRole('button', { name: 'Envoyer' }).click()
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeVisible({ timeout: 30_000 })
+  // Sent: the composer is empty (the suggestion does not come back) and at the bottom.
+  await expect(composer).toHaveValue('')
+  await expect(suggestion).toBeHidden()
+  expect(await top(composer)).toBeGreaterThan(600)
+})
+
+test('the list of conversations can be put away, brought back and resized', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await register(page)
+  const list = page.getByRole('navigation', { name: 'Conversations' })
+  const width = () => list.evaluate((e) => Math.round(e.getBoundingClientRect().width))
+  expect(await width()).toBe(288)
+
+  const edge = page.getByRole('separator', { name: /Largeur/ })
+  const drag = async (to: number) => {
+    const box = (await edge.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, 300)
+    await page.mouse.down()
+    await page.mouse.move(to, 300, { steps: 5 })
+    await page.mouse.up()
+  }
+  await drag(400)
+  expect(await width()).toBe(400)
+  await drag(20)
+  expect(await width()).toBe(220) // the minimum
+
+  const close = page.getByRole('button', { name: 'Fermer les conversations' })
+  const open = page.getByRole('button', { name: 'Afficher les conversations' })
+  await close.click()
+  await expect(list).toBeHidden()
+  await expect(open).toBeFocused()
+  // Both choices are kept for the next visit.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Que voulez-vous vérifier ?' })).toBeVisible()
+  await expect(list).toBeHidden()
+  await open.click()
+  await expect(close).toBeFocused()
+  expect(await width()).toBe(220)
 })

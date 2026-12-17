@@ -6,6 +6,15 @@ import { Icon } from './Icon'
 
 type Rating = 'up' | 'down'
 
+/** Green for "useful", red for "to correct": on hover, and for good once chosen. */
+const TONE = {
+  up: { idle: 'hover:text-ok', chosen: 'bg-ok/10 text-ok hover:bg-ok/15 hover:text-ok' },
+  down: {
+    idle: 'hover:text-fail',
+    chosen: 'bg-fail-wash text-fail hover:bg-fail-wash hover:text-fail',
+  },
+}
+
 export function Feedback({ messageId, initial }: { messageId: string; initial: Rating | null }) {
   const [rating, setRating] = useState(initial)
   const [asking, setAsking] = useState(false)
@@ -40,7 +49,7 @@ export function Feedback({ messageId, initial }: { messageId: string; initial: R
         <button
           key={value}
           type="button"
-          className={`icon-btn ${rating === value ? 'bg-brand-wash text-ink' : ''}`}
+          className={`icon-btn ${TONE[value][rating === value ? 'chosen' : 'idle']}`}
           aria-label={t.feedback[value]}
           title={t.feedback[value]}
           aria-pressed={rating === value}

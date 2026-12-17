@@ -1,11 +1,36 @@
 # Runbook
 
-**Not yet rehearsed on Railway.** The commands come from its documentation as of December 2026. What
-was tested locally: the images in production mode, the migration command, ingestion, reindexing,
-account creation, the smoke test, S3 storage against a simulated server, and Qdrant with a key on
-IPv6 and IPv4.
+**Deployed on Railway on 2026-12-16, by hand in the dashboard** (see the next section). What that
+deployment confirmed: both images build, the migration runs before the start, `/ready` answers
+`ready`, the site reaches the API, and both documents were loaded (steps 7 and 8 as written below).
+Not rehearsed on Railway: `railway config plan` and `apply` (`.railway/railway.ts` has never been
+applied), the check of step 6, the smoke test, backups, a restore, a reindex.
 
-## First deployment
+## The project as it was created
+
+The owner created the project in the dashboard, one piece at a time, with `.railway/railway.ts` as
+the list of settings and variables. Wherever this runbook says "plan and apply", change the same
+setting in the dashboard instead.
+
+| Piece | How | Notes |
+|---|---|---|
+| `Postgres` | Database, PostgreSQL | Its volume and variables are created by Railway. |
+| `qdrant` | Docker image `qdrant/qdrant:v1.20.4` | Volume mounted at `/qdrant/storage`; no public domain; `QDRANT__SERVICE__HOST=::` and a typed `QDRANT__SERVICE__API_KEY`. |
+| `files` | Bucket | Create it before the backend, which does not start without its five variables. |
+| `rodion` (the `api` of this runbook) | GitHub repository, root directory `backend` | Pre-deploy command `alembic upgrade head`, healthcheck `/health`, one replica, `PORT=8000`, public domain on 8000. Variables: those of `api` in `.railway/railway.ts`, with `GEMINI_MODEL=gemini-3.5-flash-lite` (free-tier key) and `EMBEDDING_CACHE_PATH=/data/embedding-cache.sqlite`. |
+| `web` | Same repository, root directory `frontend` | Healthcheck `/`, `PORT=8080`, public domain on 8080, `VITE_API_URL=https://<domain of the API>`. |
+
+In the commands below, `--service api` is `--service rodion` in this project.
+
+`CORS_ORIGINS` on the backend is the address of the site, typed out
+(`https://<domain of web>`, no path): the reference `${{web.RAILWAY_PUBLIC_DOMAIN}}` did not give
+the right value on the first try. It takes several addresses separated by commas.
+
+**A shell opened with `railway ssh` is not the application's environment.** It has the service's
+variables, but its `python` is the system's, without the application's packages. Always type
+`/srv/.venv/bin/python`.
+
+## First deployment from `.railway/railway.ts` (never done)
 
 Before you start: the code is on GitHub, `vat.yaml` is verified, and you have a paid Gemini key.
 
@@ -61,21 +86,35 @@ Before you start: the code is on GitHub, `vat.yaml` is verified, and you have a 
 7. **Create the administrator.** The password is asked for and does not stay in the history:
 
    ```bash
-   railway ssh --service api -- python -m app.cli.create_user you@example.org --admin
+   railway ssh --service api -- /srv/.venv/bin/python -m app.cli.create_user you@example.org --admin
    ```
 
-8. **Load the tax code,** from inside the network since Qdrant is private:
+   Not tried on Railway: on 2026-12-16 the owner signed in through the site instead (an account
+   registered with the invitation code is not an administrator).
+
+8. **Load the documents,** from inside the network since Qdrant is private. The ministry's site does
+   not answer Railway's servers (connection timed out, 2026-12-16), so the files are sent from a
+   machine that has them in `corpus/`. From the classic Windows prompt (`cmd`; PowerShell cannot
+   feed a file into a command) or any Unix shell, in the project folder:
+
+   ```bat
+   railway ssh "cat > /tmp/cgi.pdf && sha256sum /tmp/cgi.pdf" < corpus\CGI-2026-FR.pdf
+   railway ssh "cat > /tmp/loi988.pdf && sha256sum /tmp/loi988.pdf" < "corpus\Loi 9-88 relative aux obligations comptables des commerçants.pdf"
+   ```
+
+   Compare each checksum with `corpus/README.md`. Then, in a shell opened with `railway ssh`:
 
    ```bash
-   railway ssh --service api
-   python -c "import urllib.request as u; u.urlretrieve('https://www.finances.gov.ma/Publication/dgi/2025/CGI-2026-FR.pdf', '/tmp/cgi.pdf')"
-   sha256sum /tmp/cgi.pdf      # compare with corpus/README.md
-   python -m app.cli.ingest /tmp/cgi.pdf --doc-id CGI_2026 --edition-year 2026 --doc-type tax_code \
-     --title "Code Général des Impôts" --effective-from 2026-01-01 \
+   /srv/.venv/bin/python -m app.cli.ingest /tmp/cgi.pdf --doc-id CGI_2026 --edition-year 2026 \
+     --doc-type tax_code --title "Code Général des Impôts" --effective-from 2026-01-01 \
      --source-url https://www.finances.gov.ma/Publication/dgi/2025/CGI-2026-FR.pdf
+   /srv/.venv/bin/python -m app.cli.ingest /tmp/loi988.pdf --doc-id LOI_9_88 --edition-year 2026 \
+     --doc-type law --title "Loi n° 9-88 relative aux obligations comptables des commerçants"
    ```
 
-   Expect 372 articles, no gap, 856 chunks. The original is kept in the bucket.
+   Expect 372 articles, no gap, 856 chunks for the code (about ten minutes on a free-tier key), and
+   26 articles, 28 chunks for the law. If a run stops, run the same command again: the passages
+   already embedded are kept until the next deployment. The originals are kept in the bucket.
 
 9. **Smoke test** from your machine. It signs in, asks a question, calculates, uploads an invoice,
    downloads a report, and deletes what it created:
@@ -104,14 +143,14 @@ Before you start: the code is on GitHub, `vat.yaml` is verified, and you have a 
 Qdrant holds nothing that cannot be rebuilt from the originals in the bucket:
 
 ```bash
-railway ssh --service api -- python -m app.cli.reindex
+railway ssh --service api -- /srv/.venv/bin/python -m app.cli.reindex
 ```
 
 To change the embedding model without interruption, set `EMBEDDING_MODEL` (and
 `EMBEDDING_DIMENSIONS`), then build a second collection and switch to it:
 
 ```bash
-python -m app.cli.reindex --collection fiscal_corpus_v2 --switch-alias
+/srv/.venv/bin/python -m app.cli.reindex --collection fiscal_corpus_v2 --switch-alias
 ```
 
 Between the change of variable and the switch, searches are unreliable: do it at a quiet time.
@@ -144,7 +183,9 @@ not propose to replace it.
 
 | Symptom | Look at |
 |---|---|
-| `api` does not start | The first lines of its log name every invalid variable. |
+| `api` does not start | The first lines of its deploy log (not the build log) name every invalid variable. |
+| `ModuleNotFoundError` in a `railway ssh` shell | `python` there is the system's: type `/srv/.venv/bin/python`. |
+| "Service indisponible" under the sign-in form, while `/ready` answers `ready` | `CORS_ORIGINS` on the backend is not exactly the site's address. |
 | `/ready` answers 503 | The body names the store that is down. |
 | The site loads but signing in fails at once | `CORS_ORIGINS` on `api`, or `web` built before the API had an address (step 5). |
 | "La règle … n'a pas encore été vérifiée" | `vat.yaml` is not verified (`HUMAN_TODO.md`, item 3). |
