@@ -21,3 +21,14 @@ samples/
 .vscode/
 .idea/
 .DS_Store
+
+# Course material and the owner's own report: local only, never published.
+/Agent IA Fiscal*.pdf
+/report.md
+/report-*.md
+
+# Working documents: the specification, handover notes, runbook, decision log, parse reports and
+# draft evaluation output. Kept on this machine only.
+/cdc.md
+/docs/
+/backend/evals/results/

@@ -2,9 +2,7 @@
 
 An assistant for Moroccan tax law. It answers from the official texts and shows the passage behind
 each statement, computes VAT with a deterministic calculator, reads invoices and checks them, and
-produces PDF reports. Built from the specification in [`cdc.md`](cdc.md).
-
-**Start with [`docs/HUMAN_TODO.md`](docs/HUMAN_TODO.md)**: what only a person can supply or verify.
+produces PDF reports.
 
 ## Run it
 
@@ -84,6 +82,4 @@ backend/app/cli/       ingest, reindex, create_user, make_fixtures, smoke
 backend/evals/         datasets and evaluation suites
 frontend/src/          the interface; all its text is in i18n/fr.ts
 .railway/              production environment
-docs/                  HUMAN_TODO, DECISIONS, RUNBOOK, EVAL_REPORT, parse report of the CGI,
-                       FOR_FABLE (handover for an AI agent taking over the code)
 ```

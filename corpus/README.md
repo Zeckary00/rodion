@@ -8,4 +8,4 @@ PDF files are not committed. Expected here:
 | `Loi 9-88 relative aux obligations comptables des commerçants.pdf` | Supplied by the owner on 2026-12-16; origin not recorded | `142683887b10d3de402794b7824b948171a2d1aee1d971940070b354f60d6863` |
 
 The first file was downloaded by the build agent in December 2026. **A person must confirm that it is the
-right edition** (`docs/HUMAN_TODO.md`, item 2) before its content is relied on.
+right edition** before its content is relied on.
